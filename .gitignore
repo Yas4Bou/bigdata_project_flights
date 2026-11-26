@@ -1,0 +1,7 @@
+
+# Données locales (brutes ou générées)
+data/
+output_preview/
+__pycache__/
+*.pyc
+.env
