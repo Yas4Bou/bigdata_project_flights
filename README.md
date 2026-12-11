@@ -1,0 +1,52 @@
+# Projet Big Data — Analyse des retards de vols
+
+## Auteurs
+- SOLIMAN Karim
+- BOUHRIZ EL BOUHLALI Yasmina
+
+## Prérequis
+- Accès au cluster Onyxia (namespace et stockage objet S3 `s3a://`).
+- Service `vscode-pyspark` (Python 3, PySpark, DuckDB, pandas) et dépôt Git public cloné.
+- Identifiants S3 temporaires actifs dans l'environnement (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_S3_ENDPOINT`, `KUBERNETES_NAMESPACE`).
+
+## Dataset
+- **Nom :** `flights.csv` (données de vols 2013 issues de `nycflights13` avec colonne `name`, 21 colonnes : `id`, `year`, `month`, `day`, `dep_time`, `sched_dep_time`, `dep_delay`, `arr_time`, `sched_arr_time`, `arr_delay`, `carrier`, `flight`, `tailnum`, `origin`, `dest`, `air_time`, `distance`, `hour`, `minute`, `time_hour`, `name` ; sous-échantillon de 18 000 lignes sur 336 776 généré via `src/reduce_flights.py`, `seed=42`).
+- **URL :** https://www.kaggle.com/code/radarabadi/air-trafic-management/input
+- **Licence :** CC0 / domaine public (jeu dérivé du package R `nycflights13` ; non re-précisée sur l'extrait conservé)
+- **Date de téléchargement :** `2026-11-24`
+- **Taille brute retenue :** `2,20 Mo` (`2 308 460` octets — conforme à l'intervalle 1 Mo – 5 Mo).
+
+## Problématique
+Comment varient les retards à l'arrivée (`arr_delay`) et la part des retards supérieurs à 15 minutes selon l'aéroport d'origine (`origin`) et la compagnie aérienne (`carrier` / `name`) ? Quelles lignes incomplètes ou aberrantes doivent être écartées en quarantaine ou signalées avant l'agrégation analytique ? Quels écarts de performance et de temps d'exécution apparaissent entre PySpark et DuckDB sur ce traitement ?
+
+## Chemins S3
+**bucket :** `user-y-bouhrizelbouhlali-ece`     
+| Couche | Chemin |
+|---|---|
+| Raw (bronze) | `s3://<bucket>/flights/flights_sample_3mb.csv` |
+| Silver | `s3://<bucket>/flights_silver/` (Parquet) |
+| Quarantaine | `s3://<bucket>/flights_quarantine/` (Parquet) |
+| Rapport qualité | `s3://<bucket>/flights_quality/` (CSV) |
+| Gold (final) | `s3://<bucket>/flights_gold/` [À COMPLÉTER] |
+
+## Procédure de reproduction
+```bash
+# 1. Dans Onyxia : lancer vscode-pyspark, puis
+git clone https://github.com/Yas4Bou/bigdata_project_flights.git && cd bigdata_project_flights
+ 
+# 2. (optionnel) régénérer l'échantillon depuis flights.csv
+python src/reduce_flights.py --input flights.csv --output data/flights_sample_3mb.csv
+ 
+# 3. Raw -> S3
+aws s3 cp data/flights_sample_3mb.csv s3://$KUBERNETES_NAMESPACE/flights/
+ 
+# 4. Bronze -> Silver (Spark) : Parquet + quarantaine + rapport qualité
+python src/pipeline_silver.py
+ 
+# 5. Silver -> Gold 
+ 
+# 6. Vérification indépendante (pandas)
+python src/verify_results.py   
+```
+
+Redémarrage : les identifiants S3 Onyxia sont temporaires ; en cas d'erreur 403, relancer le service ou rafraîchir les variables `AWS_*`. Chaque étape écrase sa sortie (`mode("overwrite")`) : elle peut être relancée sans effet de bord.
